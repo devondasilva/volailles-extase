@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import type { Order, OrderItem, Product, Promotion } from "@/lib/types";
-import { hashPassword, requireAdmin, safeEqual, verifyPassword } from "@/lib/auth";
-import { createSession, SESSION_COOKIE } from "@/lib/session";
+import { ADMIN_EMAIL, createSession, hashPassword, requireAdmin, safeEqual, verifyPassword } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/session";
 import { getSettingsWithSecret } from "@/lib/settings";
 import { syncOrderPayment } from "@/lib/orders";
 import { deleteImageIfUnused, saveImageFromDataUrl } from "@/lib/images";
@@ -41,12 +41,9 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const email = str(fd, "email").toLowerCase();
   const password = String(fd.get("password") ?? "");
   const next = str(fd, "next");
-  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
-  if (!adminEmail) return { error: "ADMIN_EMAIL n'est pas configuré sur le serveur." };
-
   const settings = await getSettingsWithSecret();
   let ok = false;
-  if (email === adminEmail) {
+  if (email === ADMIN_EMAIL) {
     if (settings.adminPasswordHash) ok = await verifyPassword(password, settings.adminPasswordHash);
     else if (process.env.ADMIN_PASSWORD) ok = safeEqual(password, process.env.ADMIN_PASSWORD);
   }

@@ -3,9 +3,37 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomBytes, scrypt as _scrypt, timingSafeEqual } from "crypto";
 import { promisify } from "util";
-import { SESSION_COOKIE, verifySession } from "./session";
+import { SignJWT, jwtVerify } from "jose";
+import { SESSION_COOKIE } from "./session";
+import { getSettingsWithSecret } from "./settings";
 
 const scrypt = promisify(_scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+
+export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@volaillesdelextase.bj").toLowerCase();
+
+// Clé de signature : AUTH_SECRET si défini, sinon la clé aléatoire gardée en base.
+let cachedSecret: Uint8Array | null = null;
+async function secret() {
+  if (!cachedSecret) {
+    const s = process.env.AUTH_SECRET || (await getSettingsWithSecret()).authSecret;
+    cachedSecret = new TextEncoder().encode(s);
+  }
+  return cachedSecret;
+}
+
+export async function createSession(email: string) {
+  return new SignJWT({ email }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(await secret());
+}
+
+export async function verifySession(token?: string | null) {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, await secret());
+    return payload as { email: string };
+  } catch {
+    return null;
+  }
+}
 
 export async function getAdmin() {
   const store = await cookies();

@@ -33,20 +33,21 @@ Les photos envoyées depuis le tableau de bord sont réduites dans le navigateur
 1. **Projet Vercel** : importez ce dépôt GitHub dans Vercel (Framework : Next.js, rien à changer).
 2. **Base Neon** : dans le projet Vercel, onglet **Storage › Create Database › Neon** (offre Free),
    puis **Connect** au projet. Vercel ajoute automatiquement `DATABASE_URL` et `DATABASE_URL_UNPOOLED`.
-3. **Variables d'environnement** (Settings › Environment Variables) :
-
-   | Variable | Valeur |
-   | --- | --- |
-   | `ADMIN_EMAIL` | l'e-mail de connexion au tableau de bord |
-   | `ADMIN_PASSWORD` | le mot de passe initial (changeable ensuite dans Paramètres) |
-   | `AUTH_SECRET` | une longue chaîne aléatoire (`openssl rand -hex 32`) |
-   | `NEXT_PUBLIC_SITE_URL` | l'adresse du site, ex. `https://volailles-extase.vercel.app` |
-   | `FEDAPAY_ENV` | `sandbox` pour tester, `live` pour encaisser |
-   | `FEDAPAY_SECRET_KEY` | clé secrète FedaPay (`sk_sandbox_…` / `sk_live_…`) |
-   | `FEDAPAY_WEBHOOK_SECRET` | clé de signature du webhook FedaPay (`wh_…`) |
-
-4. **Redéployez** (Deployments › ⋯ › Redeploy). À chaque build, `scripts/migrate.mjs` crée les tables
+3. **Redéployez** (Deployments › ⋯ › Redeploy). À chaque build, `scripts/migrate.mjs` crée les tables
    si besoin et ajoute les produits d'exemple la première fois. Rien n'est jamais écrasé.
+4. **Connectez-vous** sur `/dashboard` avec `admin@volaillesdelextase.bj` et le mot de passe de départ
+   qui vous a été communiqué, puis **changez-le** dans Paramètres.
+
+Aucune autre variable n'est obligatoire : la clé de signature des sessions est tirée au hasard et gardée en base.
+Variables facultatives (Settings › Environment Variables) :
+
+| Variable | Rôle |
+| --- | --- |
+| `ADMIN_EMAIL` | changer l'e-mail de connexion (défaut `admin@volaillesdelextase.bj`) |
+| `NEXT_PUBLIC_SITE_URL` | adresse publique si vous ajoutez un nom de domaine |
+| `FEDAPAY_ENV` | `sandbox` (défaut) ou `live` |
+| `FEDAPAY_SECRET_KEY` | clé secrète FedaPay (`sk_sandbox_…` / `sk_live_…`) |
+| `FEDAPAY_WEBHOOK_SECRET` | clé de signature du webhook FedaPay (`wh_…`) |
 
 Sans clé FedaPay, le site fonctionne avec le paiement à la livraison uniquement.
 

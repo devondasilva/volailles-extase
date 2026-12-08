@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySession } from "@/lib/session";
+import { SESSION_COOKIE } from "@/lib/session";
 
-export async function middleware(req: NextRequest) {
+// Filtre rapide : sans cookie de session, retour à la connexion.
+// La signature du cookie est vérifiée côté serveur (requireAdmin / getAdmin).
+export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (pathname.startsWith("/dashboard/login")) return NextResponse.next();
-
-  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  if (session) return NextResponse.next();
+  if (req.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });

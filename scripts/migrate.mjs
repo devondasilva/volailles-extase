@@ -97,7 +97,14 @@ const schema = [
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
   `INSERT INTO settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`,
+  // Clé de signature des sessions, tirée au hasard une fois pour toutes
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS auth_secret text NOT NULL
+     DEFAULT (replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))`,
 ];
+
+// Mot de passe de départ du tableau de bord (haché) : à changer dans Paramètres.
+// Ignoré si ADMIN_PASSWORD est défini dans les variables d'environnement.
+const INITIAL_ADMIN_HASH = "scrypt$5abf7814813797856628e89b44de58f5$bcd88c143499e98d06c11f98e63260feabbaa97e1a83c82044e3b350370f10835394ff2ebca678083a9332dcb2da21830d7863cfd6f4337444d6b49d49f96822";
 
 // Prix d'exemple : à ajuster depuis le tableau de bord.
 const products = [
@@ -123,6 +130,10 @@ const products = [
 
 try {
   for (const q of schema) await sql.unsafe(q);
+
+  if (!process.env.ADMIN_PASSWORD) {
+    await sql`UPDATE settings SET admin_password_hash = ${INITIAL_ADMIN_HASH} WHERE id = 1 AND admin_password_hash IS NULL`;
+  }
 
   const [{ n: pc }] = await sql`SELECT count(*)::int AS n FROM products`;
   if (pc === 0) {

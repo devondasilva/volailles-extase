@@ -11,7 +11,7 @@ export async function getSettingsWithSecret(): Promise<Setting> {
 
 export async function getSettings(): Promise<PublicSetting> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { adminPasswordHash, ...rest } = await getSettingsWithSecret();
+  const { adminPasswordHash, authSecret, ...rest } = await getSettingsWithSecret();
   return rest;
 }
 

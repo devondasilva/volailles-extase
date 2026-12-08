@@ -75,8 +75,9 @@ export type Setting = {
   rccm: string;
   ifu: string;
   adminPasswordHash: string | null;
+  authSecret: string;
   updatedAt: Date;
 };
 
 /** Paramètres sans le mot de passe : ce qui peut être envoyé au navigateur */
-export type PublicSetting = Omit<Setting, "adminPasswordHash">;
+export type PublicSetting = Omit<Setting, "adminPasswordHash" | "authSecret">;
