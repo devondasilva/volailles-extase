@@ -13,7 +13,7 @@ export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@volaillesdelextase
 
 // Clé de signature : AUTH_SECRET si défini, sinon la clé aléatoire gardée en base.
 let cachedSecret: Uint8Array | null = null;
-async function secret() {
+export async function signingKey() {
   if (!cachedSecret) {
     const s = process.env.AUTH_SECRET || (await getSettingsWithSecret()).authSecret;
     cachedSecret = new TextEncoder().encode(s);
@@ -22,13 +22,13 @@ async function secret() {
 }
 
 export async function createSession(email: string) {
-  return new SignJWT({ email }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(await secret());
+  return new SignJWT({ email }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(await signingKey());
 }
 
 export async function verifySession(token?: string | null) {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, await secret());
+    const { payload } = await jwtVerify(token, await signingKey());
     return payload as { email: string };
   } catch {
     return null;

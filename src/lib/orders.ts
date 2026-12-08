@@ -2,7 +2,9 @@ import "server-only";
 import { randomInt } from "crypto";
 import { sql } from "./db";
 import type { Order } from "./types";
+import { after } from "next/server";
 import { getTransactionStatus, isFedapayConfigured } from "./fedapay";
+import { notifyOrder } from "./notify";
 
 export function makeReference() {
   const d = new Date().toISOString().slice(2, 10).replace(/-/g, "");
@@ -35,7 +37,8 @@ export async function syncOrderPayment(orderId: string): Promise<Order | null> {
     rows = await sql<Order[]>`
       UPDATE orders SET payment_status = 'PAYEE', paid_at = now(), updated_at = now(),
         status = CASE WHEN status = 'EN_ATTENTE' THEN 'CONFIRMEE' ELSE status END
-      WHERE id = ${order.id} RETURNING *`;
+      WHERE id = ${order.id} AND payment_status <> 'PAYEE' RETURNING *`;
+    if (rows[0]) after(() => notifyOrder(order.id, "CONFIRMEE"));
   } else if (status === "declined" || status === "canceled") {
     rows = await sql<Order[]>`UPDATE orders SET payment_status = 'ECHOUEE', updated_at = now() WHERE id = ${order.id} RETURNING *`;
   } else if (status === "refunded") {

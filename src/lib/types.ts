@@ -33,8 +33,31 @@ export type Order = {
   paymentStatus: string;
   transactionId: string | null;
   paidAt: Date | null;
+  courierId: string | null;
+  pickedUpAt: Date | null;
+  deliveredAt: Date | null;
+  deliveryCode: string;
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type Courier = {
+  id: string;
+  name: string;
+  phone: string;
+  pinHash: string;
+  isActive: boolean;
+  createdAt: Date;
+};
+
+export type Notification = {
+  id: string;
+  orderId: string;
+  event: string;
+  channel: string;
+  status: string;
+  detail: string | null;
+  createdAt: Date;
 };
 
 export type OrderItem = {
@@ -76,8 +99,10 @@ export type Setting = {
   ifu: string;
   adminPasswordHash: string | null;
   authSecret: string;
+  vapidPublic: string | null;
+  vapidPrivate: string | null;
   updatedAt: Date;
 };
 
 /** Paramètres sans le mot de passe : ce qui peut être envoyé au navigateur */
-export type PublicSetting = Omit<Setting, "adminPasswordHash" | "authSecret">;
+export type PublicSetting = Omit<Setting, "adminPasswordHash" | "authSecret" | "vapidPrivate">;

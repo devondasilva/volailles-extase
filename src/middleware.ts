@@ -1,10 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE } from "@/lib/session";
+import { COURIER_COOKIE, SESSION_COOKIE } from "@/lib/session";
 
-// Filtre rapide : sans cookie de session, retour à la connexion.
-// La signature du cookie est vérifiée côté serveur (requireAdmin / getAdmin).
+// Filtre rapide : sans cookie de session, retour à la page de connexion.
+// La signature du cookie est vérifiée côté serveur (requireAdmin / requireCourier).
 export function middleware(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
+
+  if (pathname.startsWith("/livreur")) {
+    if (pathname.startsWith("/livreur/connexion") || req.cookies.get(COURIER_COOKIE)?.value) return NextResponse.next();
+    const url = new URL("/livreur/connexion", req.url);
+    url.searchParams.set("next", pathname + search);
+    return NextResponse.redirect(url);
+  }
+
   if (pathname.startsWith("/dashboard/login")) return NextResponse.next();
   if (req.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
 
@@ -16,4 +24,4 @@ export function middleware(req: NextRequest) {
   return NextResponse.redirect(url);
 }
 
-export const config = { matcher: ["/dashboard/:path*", "/api/admin/:path*"] };
+export const config = { matcher: ["/dashboard/:path*", "/api/admin/:path*", "/livreur/:path*"] };

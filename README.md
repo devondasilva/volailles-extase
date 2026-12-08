@@ -25,6 +25,15 @@ poulets, dindons et canards locaux, abattus ou vivants.
 - Publicités : bannière d'accueil, bandeau, pop-up, avec dates de début et de fin
 - Paramètres : frais et zones de livraison, téléphones, WhatsApp, adresse, RCCM / IFU, paiement à la livraison, changement du mot de passe
 
+**Livraison et messages au client**
+- Espace livreur sur `/livreur` (téléphone + code PIN, livreurs gérés dans Tableau de bord › Livreurs)
+- Étiquette QR à imprimer pour chaque commande : le livreur la scanne au départ → « En livraison », le client est prévenu
+- À la remise, le livreur scanne le QR affiché sur la page de commande du client (ou saisit son code à 4 chiffres) → « Livrée »,
+  encaissement confirmé pour le paiement à la livraison, message de confirmation envoyé
+- Messages au client à chaque étape (commande confirmée, en route, livrée) :
+  notification sur son téléphone (gratuit, activée depuis sa page de commande), SMS si un compte Twilio est configuré,
+  et boutons WhatsApp pré-remplis pour le livreur et la ferme. Historique des envois dans chaque commande.
+
 Les photos envoyées depuis le tableau de bord sont réduites dans le navigateur puis stockées dans Postgres
 (le disque de Vercel n'est pas inscriptible) et servies par `/media/[id]` avec un cache longue durée.
 
@@ -48,6 +57,7 @@ Variables facultatives (Settings › Environment Variables) :
 | `FEDAPAY_ENV` | `sandbox` (défaut) ou `live` |
 | `FEDAPAY_SECRET_KEY` | clé secrète FedaPay (`sk_sandbox_…` / `sk_live_…`) |
 | `FEDAPAY_WEBHOOK_SECRET` | clé de signature du webhook FedaPay (`wh_…`) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | envoi automatique des messages par SMS (facultatif, payant) |
 
 Sans clé FedaPay, le site fonctionne avec le paiement à la livraison uniquement.
 

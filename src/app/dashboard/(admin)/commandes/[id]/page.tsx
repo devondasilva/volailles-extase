@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Phone, RefreshCw } from "lucide-react";
+import { ArrowLeft, Phone, Printer, RefreshCw } from "lucide-react";
 import { sql } from "@/lib/db";
-import type { Order, OrderItem } from "@/lib/types";
+import type { Courier, Notification, Order, OrderItem } from "@/lib/types";
+import { buildMessage, EVENT_LABELS, smsConfigured, whatsappLink, type NotifyEvent } from "@/lib/notify";
 import { displayPhone, fcfa, formatDate, ORDER_FLOW, ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from "@/lib/format";
-import { checkPayment, updateOrderStatus, updatePaymentStatus } from "@/app/dashboard/actions";
+import { assignCourier, checkPayment, updateOrderStatus, updatePaymentStatus } from "@/app/dashboard/actions";
 import { ConfirmButton, PaymentBadge, StatusBadge, SubmitButton } from "@/components/admin/ui";
 import { WhatsAppIcon } from "@/components/site/whatsapp-button";
 
@@ -12,7 +13,13 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const [o] = await sql<Order[]>`SELECT * FROM orders WHERE id = ${id}`;
   if (!o) notFound();
-  const items = await sql<OrderItem[]>`SELECT * FROM order_items WHERE order_id = ${id} ORDER BY product_name`;
+  const [items, couriers, notes] = await Promise.all([
+    sql<OrderItem[]>`SELECT * FROM order_items WHERE order_id = ${id} ORDER BY product_name`,
+    sql<Courier[]>`SELECT * FROM couriers WHERE is_active OR id = ${o.courierId} ORDER BY name`,
+    sql<Notification[]>`SELECT * FROM notifications WHERE order_id = ${id} ORDER BY created_at DESC LIMIT 20`,
+  ]);
+  const courier = couriers.find((c) => c.id === o.courierId) ?? null;
+  const steps: NotifyEvent[] = o.deliveryMode === "LIVRAISON" ? ["CONFIRMEE", "RAMASSEE", "LIVREE"] : ["CONFIRMEE", "LIVREE"];
 
   const idx = ORDER_FLOW.indexOf(o.status);
   const next = idx >= 0 && idx < ORDER_FLOW.length - 1 ? ORDER_FLOW[idx + 1] : null;
@@ -79,6 +86,60 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         </section>
 
         <div className="space-y-5">
+          <section className="card space-y-3 p-5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold">Livraison</h2>
+              <Link href={`/dashboard/commandes/${o.id}/etiquette`} className="btn-outline btn-sm"><Printer className="h-4 w-4" /> Étiquette QR</Link>
+            </div>
+            {o.deliveryMode === "LIVRAISON" ? (
+              <>
+                <p>Code de remise du client : <b className="font-mono text-base tracking-widest">{o.deliveryCode}</b></p>
+                <form action={assignCourier} className="flex gap-2">
+                  <input type="hidden" name="id" value={o.id} />
+                  <select name="courierId" defaultValue={o.courierId ?? ""} className="input" aria-label="Livreur">
+                    <option value="">Le premier livreur qui scanne</option>
+                    {couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <SubmitButton className="btn-outline btn-sm">OK</SubmitButton>
+                </form>
+                <ul className="space-y-1 text-stone-600">
+                  <li>Récupérée par le livreur : {o.pickedUpAt ? formatDate(o.pickedUpAt) : "—"}{courier && o.pickedUpAt ? ` (${courier.name})` : ""}</li>
+                  <li>Livrée : {o.deliveredAt ? formatDate(o.deliveredAt) : "—"}</li>
+                </ul>
+              </>
+            ) : (
+              <p className="text-stone-600">Retrait à la ferme{o.deliveredAt ? ` · remise le ${formatDate(o.deliveredAt)}` : ""}.</p>
+            )}
+          </section>
+
+          <section className="card space-y-3 p-5 text-sm">
+            <h2 className="font-bold">Messages au client</h2>
+            <p className="text-xs text-stone-500">
+              Envoyés automatiquement à chaque étape par notification{smsConfigured() ? " et SMS" : ""}.
+              Les boutons WhatsApp ouvrent le message prêt à envoyer.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {steps.map((ev) => (
+                <a key={ev} href={whatsappLink(o.phone, buildMessage(ev, { order: o, courier }).body)} target="_blank" rel="noopener noreferrer" className="btn btn-sm bg-[#25D366] text-white">
+                  <WhatsAppIcon className="h-3.5 w-3.5" /> {EVENT_LABELS[ev]}
+                </a>
+              ))}
+            </div>
+            {notes.length > 0 ? (
+              <ul className="divide-y divide-stone-100 border-t border-stone-100">
+                {notes.map((n) => (
+                  <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>{EVENT_LABELS[n.event] ?? n.event} · {n.channel === "push" ? "Notification" : n.channel.toUpperCase()}</span>
+                    <span className={`badge ${n.status === "ENVOYE" ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-700"}`}>{n.status === "ENVOYE" ? "Envoyé" : "Échec"}</span>
+                    <span className="w-full text-xs text-stone-400">{formatDate(n.createdAt)}{n.detail ? ` · ${n.detail}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-stone-400">Aucun envoi automatique pour l&apos;instant (le client n&apos;a peut-être pas activé les notifications).</p>
+            )}
+          </section>
+
           <section className="card space-y-3 p-5 text-sm">
             <h2 className="font-bold">Client</h2>
             <p className="text-base font-semibold">{o.customerName}</p>

@@ -1,6 +1,7 @@
 // Crée les tables et les données de départ. Lancé automatiquement à chaque build
 // (Vercel) et sans danger à relancer : rien n'est écrasé.
 import postgres from "postgres";
+import * as webpush from "web-push";
 
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || process.env.POSTGRES_URL;
 if (!url) {
@@ -100,6 +101,43 @@ const schema = [
   // Clé de signature des sessions, tirée au hasard une fois pour toutes
   `ALTER TABLE settings ADD COLUMN IF NOT EXISTS auth_secret text NOT NULL
      DEFAULT (replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))`,
+
+  // --- Livraison : livreurs, codes, notifications ---
+  `CREATE TABLE IF NOT EXISTS couriers (
+    id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    name text NOT NULL,
+    phone text NOT NULL UNIQUE,
+    pin_hash text NOT NULL,
+    is_active boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_id text REFERENCES couriers(id) ON DELETE SET NULL`,
+  `ALTER TABLE orders ADD COLUMN IF NOT EXISTS picked_up_at timestamptz`,
+  `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at timestamptz`,
+  // Code à 4 chiffres que le client montre (ou dicte) au livreur à la remise
+  `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_code text NOT NULL
+     DEFAULT lpad(floor(random() * 10000)::int::text, 4, '0')`,
+  `CREATE INDEX IF NOT EXISTS orders_courier_idx ON orders (courier_id)`,
+  `CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    order_id text NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    endpoint text NOT NULL UNIQUE,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    order_id text NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    event text NOT NULL,
+    channel text NOT NULL,
+    status text NOT NULL,
+    detail text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS notifications_order_idx ON notifications (order_id, created_at DESC)`,
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS vapid_public text`,
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS vapid_private text`,
 ];
 
 // Mot de passe de départ du tableau de bord (haché) : à changer dans Paramètres.
@@ -133,6 +171,14 @@ try {
 
   if (!process.env.ADMIN_PASSWORD) {
     await sql`UPDATE settings SET admin_password_hash = ${INITIAL_ADMIN_HASH} WHERE id = 1 AND admin_password_hash IS NULL`;
+  }
+
+  // Clés des notifications push (générées une seule fois, gardées en base)
+  const [{ vapidPublic }] = await sql`SELECT vapid_public AS "vapidPublic" FROM settings WHERE id = 1`;
+  if (!vapidPublic) {
+    const keys = webpush.generateVAPIDKeys();
+    await sql`UPDATE settings SET vapid_public = ${keys.publicKey}, vapid_private = ${keys.privateKey} WHERE id = 1`;
+    console.log("✓ Clés de notification créées");
   }
 
   const [{ n: pc }] = await sql`SELECT count(*)::int AS n FROM products`;

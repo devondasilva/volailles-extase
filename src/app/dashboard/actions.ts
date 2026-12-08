@@ -8,7 +8,9 @@ import type { Order, OrderItem, Product, Promotion } from "@/lib/types";
 import { ADMIN_EMAIL, createSession, hashPassword, requireAdmin, safeEqual, verifyPassword } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/session";
 import { getSettingsWithSecret } from "@/lib/settings";
+import { after } from "next/server";
 import { syncOrderPayment } from "@/lib/orders";
+import { notifyOrder, type NotifyEvent } from "@/lib/notify";
 import { deleteImageIfUnused, saveImageFromDataUrl } from "@/lib/images";
 import { CATEGORIES, normalizeBjPhone, ORDER_STATUSES, PAYMENT_STATUSES, PLACEMENTS, slugify } from "@/lib/format";
 
@@ -91,10 +93,15 @@ export async function updateOrderStatus(fd: FormData) {
   const status = str(fd, "status");
   if (!ORDER_STATUSES[status]) return;
 
+  let changed = false;
   await sql.begin(async (tx) => {
     const [order] = await tx<Order[]>`SELECT * FROM orders WHERE id = ${id} FOR UPDATE`;
     if (!order || order.status === status) return;
-    await tx`UPDATE orders SET status = ${status}, updated_at = now() WHERE id = ${id}`;
+    changed = true;
+    await tx`UPDATE orders SET status = ${status}, updated_at = now(),
+               picked_up_at = ${status === "EN_LIVRAISON" ? tx`COALESCE(picked_up_at, now())` : tx`picked_up_at`},
+               delivered_at = ${status === "LIVREE" ? tx`COALESCE(delivered_at, now())` : tx`delivered_at`}
+             WHERE id = ${id}`;
     // Annulation : le stock revient ; réactivation : il est repris.
     const delta = status === "ANNULEE" ? 1 : order.status === "ANNULEE" ? -1 : 0;
     if (delta) {
@@ -105,7 +112,51 @@ export async function updateOrderStatus(fd: FormData) {
       }
     }
   });
+  const event = ({ CONFIRMEE: "CONFIRMEE", EN_LIVRAISON: "RAMASSEE", LIVREE: "LIVREE" } as Record<string, NotifyEvent>)[status];
+  if (changed && event) after(() => notifyOrder(id, event));
   revalidatePath("/dashboard", "layout");
+}
+
+export async function assignCourier(fd: FormData) {
+  await requireAdmin();
+  const courierId = str(fd, "courierId") || null;
+  await sql`UPDATE orders SET courier_id = ${courierId}, updated_at = now() WHERE id = ${str(fd, "id")}`;
+  revalidatePath("/dashboard", "layout");
+}
+
+/* ---------- Livreurs ---------- */
+
+export async function saveCourier(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = str(fd, "id");
+  const name = str(fd, "name");
+  const phone = normalizeBjPhone(str(fd, "phone"));
+  const pin = str(fd, "pin");
+  if (!id && name.length < 2) return { error: "Indiquez le nom du livreur." };
+  if (!id && !/^(\d{8}|\d{10})$/.test(phone)) return { error: "Numéro béninois invalide (ex : 01 97 00 00 00)." };
+  if ((pin || !id) && !/^\d{4,6}$/.test(pin)) return { error: "Le code PIN doit contenir 4 à 6 chiffres." };
+  if (id) {
+    await sql`UPDATE couriers SET pin_hash = ${await hashPassword(pin)} WHERE id = ${id}`;
+    revalidatePath("/dashboard/livreurs");
+    return { ok: "Nouveau code PIN enregistré ✔" };
+  }
+  const [taken] = await sql`SELECT 1 FROM couriers WHERE phone = ${phone}`;
+  if (taken) return { error: "Un livreur utilise déjà ce numéro." };
+  await sql`INSERT INTO couriers (name, phone, pin_hash) VALUES (${name}, ${phone}, ${await hashPassword(pin)})`;
+  revalidatePath("/dashboard/livreurs");
+  return { ok: `${name} peut maintenant se connecter à l'espace livreur ✔` };
+}
+
+export async function toggleCourier(fd: FormData) {
+  await requireAdmin();
+  await sql`UPDATE couriers SET is_active = NOT is_active WHERE id = ${str(fd, "id")}`;
+  revalidatePath("/dashboard/livreurs");
+}
+
+export async function deleteCourier(fd: FormData) {
+  await requireAdmin();
+  await sql`DELETE FROM couriers WHERE id = ${str(fd, "id")}`;
+  revalidatePath("/dashboard/livreurs");
 }
 
 export async function updatePaymentStatus(fd: FormData) {

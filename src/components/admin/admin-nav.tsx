@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ExternalLink, LayoutDashboard, LogOut, Megaphone, Package, Settings, ShoppingCart } from "lucide-react";
+import { Bike, ExternalLink, LayoutDashboard, LogOut, Megaphone, Package, Settings, ShoppingCart } from "lucide-react";
 import { logout } from "@/app/dashboard/actions";
 
 const NAV = [
   { href: "/dashboard", label: "Vue d'ensemble", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/commandes", label: "Commandes", icon: ShoppingCart, badge: true },
   { href: "/dashboard/produits", label: "Produits & prix", icon: Package },
+  { href: "/dashboard/livreurs", label: "Livreurs", icon: Bike },
   { href: "/dashboard/publicites", label: "Publicités", icon: Megaphone },
   { href: "/dashboard/parametres", label: "Paramètres", icon: Settings },
 ];
